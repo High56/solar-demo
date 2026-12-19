@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>דמו – הצעת מחיר וחוזה סולארי</title>
+<meta name="description" content="Live demo: a solar customer finds their house on a satellite map, marks the roof, gets a price and signs a contract. Every automated email is shown.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root { --ink:#1d2433; --muted:#5b6270; --line:#e5e7eb; --accent:#b35a12; --bg:#f7f7f5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: "Assistant","Segoe UI",Arial,sans-serif; color:var(--ink); background:var(--bg); line-height:1.5; }
+  header { background:#fff; border-bottom:3px solid var(--accent); padding:16px 24px; display:flex; justify-content:space-between; align-items:baseline; }
+  header h1 { margin:0; font-size:22px; color:var(--accent); }
+  header small { color:var(--muted); }
+  main { max-width:1100px; margin:24px auto; padding:0 16px; display:grid; grid-template-columns: 1fr 1.2fr; gap:24px; }
+  @media (max-width: 860px){ main { grid-template-columns:1fr; } }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:20px; }
+  h2 { font-size:17px; margin:0 0 14px; }
+  label { display:block; font-size:14px; margin:10px 0 4px; color:#374151; }
+  input { width:100%; padding:9px 10px; border:1px solid #d1d5db; border-radius:6px; font-size:15px; font-family:inherit; }
+  input:focus { outline:2px solid var(--accent); border-color:transparent; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .price { margin-top:16px; padding:14px; background:#fff7ef; border:1px solid #f6d3b0; border-radius:8px; }
+  .price div { display:flex; justify-content:space-between; font-size:15px; padding:2px 0; }
+  .price .total { font-weight:700; font-size:18px; border-top:1px solid #f6d3b0; margin-top:6px; padding-top:8px; }
+  button { margin-top:16px; width:100%; padding:12px; font-size:16px; font-family:inherit; font-weight:700; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--ink); border:1px solid #d1d5db; font-weight:600; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .note { font-size:12px; color:var(--muted); margin-top:8px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
+  th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:right; }
+  th { color:var(--muted); font-weight:600; }
+  tr.hit td { background:#fff1e3; font-weight:700; }
+  /* contract pages */
+  .pages { display:flex; flex-direction:column; gap:10px; max-height:900px; overflow-y:auto; padding:4px; background:#e5e7eb; border-radius:10px; }
+  .pg { position:relative; container-type:inline-size; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.15); }
+  .pg img { display:block; width:100%; }
+  .pg .no { position:absolute; left:6px; top:4px; font-size:2cqw; color:#9ca3af; }
+  .pg .f, .pg .bx { position:absolute; min-width:0; border:0; padding:0 .4cqw; font-size:1.75cqw; line-height:1; display:flex; align-items:flex-end; justify-content:flex-start; direction:rtl; white-space:nowrap; overflow:hidden; color:#0b4fa8; font-weight:700; background:rgba(11,79,168,.06); }
+  .pg .bx { border:1.5px dashed #c8102e; color:#c8102e; background:rgba(200,16,46,.05); font-weight:600; font-size:1.4cqw; align-items:center; justify-content:center; }
+  .pg .bx.cb { border-style:solid; padding:0; }
+  /* contract */
+  .contract { font-size:14px; }
+  .contract .brand { color:var(--accent); font-weight:800; font-size:20px; }
+  .contract h3 { text-align:center; text-decoration:underline; margin:14px 0; }
+  .contract h4 { text-decoration:underline; margin:16px 0 6px; }
+  .f { display:inline-block; min-width:110px; border-bottom:1px solid #111; padding:0 4px; font-weight:700; color:#0b4fa8; }
+  .f.empty { color:#6b7280; font-weight:400; }
+  .map { border:1px dashed #bbb; padding:18px; text-align:center; color:var(--muted); margin-top:6px; }
+  pre { background:#111827; color:#d1fae5; padding:12px; border-radius:8px; font-size:12px; overflow:auto; direction:ltr; text-align:left; max-height:260px; }
+  .tag { display:inline-block; font-size:11px; background:#eef2ff; color:#3730a3; padding:2px 8px; border-radius:99px; }
+  /* contract look */
+  .dgs { font-family: "Arial Hebrew", Arial, sans-serif; line-height:1.7; }
+  .dgs-head { text-align:center; padding:14px 0 8px; background:linear-gradient(#eef3fb,#fff); border-radius:6px; }
+  .dgs-logo { font-size:44px; font-weight:900; color:#c46f1a; letter-spacing:2px; line-height:1; }
+  .dgs-tag { font-size:13px; font-weight:700; color:#1f3a5f; text-decoration:underline; }
+  .bsd { text-align:left; font-weight:700; font-size:13px; margin-top:6px; }
+  .dgs .side { display:block; text-align:left; font-size:13px; }
+  .f.sm { min-width:40px; }
+  .new { background:#fff7ef; border:1px dashed #e8963a; border-radius:6px; padding:8px 10px; }
+  .newtag { font-size:11px; background:#a3550f; color:#fff; border-radius:10px; padding:1px 8px; }
+  .sign { display:grid; grid-template-columns:1fr 1fr; gap:16px; font-size:13px; }
+  .sigbox { height:44px; border:1px solid #3b6fb6; margin-bottom:6px; color:#6b7280; font-size:11px; padding:2px 4px; }
+  .att { margin:4px 0 8px; padding-inline-start:18px; font-size:13px; }
+  .dgs-foot { margin-top:14px; text-align:center; background:#2f6db5; color:#fff; padding:10px; border-radius:0 0 6px 6px; border-bottom:6px solid #e8963a; }
+  details.tech { margin-top:22px; border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+  details.tech summary { cursor:pointer; color:var(--muted); font-size:14px; }
+  /* roof map */
+  .addr { display:flex; gap:8px; }
+  .addr input { flex:1; }
+  .addr button, .tools button { margin:0; width:auto; padding:9px 14px; font-size:14px; }
+  #roofMap { height:340px; border-radius:8px; border:1px solid #d1d5db; margin-top:10px; }
+  #roofMap.zoomed { cursor:crosshair; }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .steps { font-size:13px; color:#374151; background:#f3f4f6; border-radius:6px; padding:8px 10px; margin-top:8px; }
+  .area { margin-top:8px; font-size:15px; }
+  .area b { color:var(--accent); }
+  .choice { display:flex; gap:16px; font-size:14px; margin-top:4px; }
+  .choice label { display:flex; gap:6px; align-items:center; margin:0; }
+  .choice input { width:auto; }
+  .vtx { width:14px; height:14px; margin:-7px 0 0 -7px; background:#fff; border:3px solid #e8963a; border-radius:50%; cursor:grab; }
+  .minimap { display:block; margin:6px auto; background:#f3f4f6; border-radius:6px; }
+
+  .en { direction:ltr; text-align:left; font-size:13px; color:var(--muted); }
+  .doc { background:#fff; border:1px solid var(--line); border-radius:8px; padding:18px; font-size:14px; line-height:1.8; }
+  .doc .co { display:flex; justify-content:space-between; border-bottom:3px solid var(--accent); padding-bottom:6px; margin-bottom:8px; }
+  .doc .co b { color:var(--accent); font-size:18px; }
+  .doc h3 { text-align:center; margin:10px 0; }
+  .doc h4 { margin:12px 0 2px; }
+  .sigrow { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .sigslot { height:56px; border:1px dashed #3b6fb6; border-radius:6px; display:grid; place-items:center; font-size:12px; color:#6b7280; overflow:hidden; }
+  .sigslot img { max-height:52px; max-width:100%; }
+  #pad { display:block; width:100%; height:160px; background:#fff; border:2px dashed var(--accent); border-radius:10px; touch-action:none; margin-top:8px; }
+  .flow { list-style:none; padding:0; margin:8px 0; }
+  .flow li { padding:6px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  .flow li::before { content:"○ "; color:var(--muted); }
+  .flow li.done::before { content:"● "; color:#1f9d55; }
+  .flow li.now::before { content:"● "; color:var(--accent); }
+  .wide { grid-column:1/-1; }
+  .log { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  .log li { border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:14px; }
+  .log .who { font-size:12px; font-weight:700; border-radius:10px; padding:1px 8px; color:#fff; background:#1f9d55; }
+  .log .who.mail { background:var(--accent); } .log .who.cust { background:#3b6fb6; }
+  .log time { color:var(--muted); font-size:12px; margin-inline-start:6px; }
+  .log pre { white-space:pre-wrap; direction:rtl; text-align:right; background:#f9fafb; color:var(--ink); font:14px/1.6 inherit; max-height:none; }
+  .log img { max-width:320px; width:100%; border-radius:6px; display:block; margin-top:6px; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; } .btns button { width:auto; flex:1; min-width:150px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>סולאר – דמו חי</h1>
+    <div class="en">Live demo: search a real Israeli address, mark the roof on the satellite map, get a price, sign. Sample prices and contract.</div>
+  </div>
+  <small>מחירים וחוזה לדוגמה</small>
+</header>
+
+<main>
+  <!-- LEFT: customer input -->
+  <section>
+    <h2>1. פרטי הלקוח והגג</h2>
+    <form id="intake" autocomplete="off">
+      <button type="button" id="sample" class="secondary" style="margin:0 0 6px">מלא פרטי לקוח לדוגמה</button>
+      <label>שם מלא</label><input name="name" required>
+      <div class="row">
+        <div><label>ת.ז / ח.פ</label><input name="id" inputmode="numeric" required></div>
+        <div><label>טלפון</label><input name="phone" inputmode="tel" required></div>
+      </div>
+      <label>אימייל</label><input name="email" type="email" required>
+      <label>כתובת הנכס</label>
+      <div class="addr"><input name="address" required><button type="button" id="findAddr" class="secondary">מצא במפה</button></div>
+      <div class="note" id="addrNote"></div>
+
+      <div id="roofMap" dir="ltr"></div>
+      <div class="note" id="mapSource"></div>
+      <div class="steps" id="mapSteps">מחפשים את הכתובת, ואז לוחצים על הפינות של הגג, אחת אחרי השנייה.</div>
+      <div class="tools">
+        <button type="button" id="undoBtn" class="secondary" disabled>בטל נקודה</button>
+        <button type="button" id="clearBtn" class="secondary" disabled>נקה</button>
+      </div>
+      <div class="area" id="areaOut">שטח שסומן: <b>–</b></div>
+
+      <label>סוג הגג</label>
+      <div class="choice">
+        <label><input type="radio" name="roofType" value="flat" checked> גג בטון שטוח</label>
+        <label><input type="radio" name="roofType" value="tiled"> גג רעפים משופע</label>
+      </div>
+
+      <label>שטח גג לחישוב (מ"ר)</label>
+      <input name="roof" type="number" min="10" step="any" required>
+      <div class="note">מתמלא לבד מהסימון במפה. אפשר גם לתקן ידנית.</div>
+    </form>
+
+    <div class="price" id="priceBox">
+      <div><span>גודל מערכת</span><b id="pKw">–</b></div>
+      <div><span>מספר פנלים<span id="pWatt"></span></span><b id="pPanels">–</b></div>
+      <div><span>מחיר לקילו-וואט</span><b id="pPerKw">–</b></div>
+      <div class="total"><span>סה"כ לפני מע"מ</span><span id="pTotal">–</span></div>
+    </div>
+    <div class="note" id="priceNote" role="status">טוען מחירים…</div>
+
+    <details style="margin-top:12px">
+      <summary style="cursor:pointer;font-size:14px">טבלת המחירים</summary>
+      <table id="priceTable"><thead><tr><th>מספר פנלים</th><th>גודל מערכת</th><th>מחיר לקו"ט (₪)</th></tr></thead><tbody></tbody></table>
+      <div class="note">6 מ"ר לכל קילו-וואט, רק פנלים שלמים. גודל שלא מופיע בטבלה מחושב לפי המחיר של הגודל הקטן הקרוב.</div>
+    </details>
+
+    <button id="go" disabled>צור חוזה</button>
+  </section>
+
+
+  <section>
+    <h2>2. החוזה, ממולא אוטומטית</h2>
+    <div class="note">החוזה נבנה מהתבנית של החברה. הפרטים של הלקוח, הגג והמחיר נכנסים לבד.</div>
+    <div class="doc" id="contract">
+      <div class="co"><b>חברת סולאר לדוגמה בע"מ</b><span class="f" data-k="date"></span></div>
+      <h3>הסכם להקמת מערכת סולארית ביתית</h3>
+      <p>בין <b>חברת סולאר לדוגמה בע"מ</b> ובין <span class="f" data-k="name"></span>, ת.ז. <span class="f sm" data-k="id"></span>, טלפון <span class="f sm" data-k="phone"></span>, דוא"ל <span class="f" data-k="email"></span>.</p>
+      <h4>1. הנכס</h4><p>כתובת: <span class="f" data-k="address"></span>. שטח גג לחישוב: <span class="f sm" data-k="roof"></span> מ"ר.</p>
+      <h4>2. המערכת</h4><p><span class="f sm" data-k="panels"></span> פנלים של <span class="f sm" data-k="watt"></span> וואט, מערכת בגודל <span class="f sm" data-k="kw"></span> קו"ט, כולל ממיר.</p>
+      <h4>3. המחיר</h4><p><span class="f sm" data-k="perKw"></span> ₪ לקו"ט. סה"כ <b><span class="f" data-k="total"></span> ₪</b> לפני מע"מ.</p>
+      <h4>4. ההמשך</h4><p>צוות רחפן יכין הצבה סופית של הפנלים. הלקוח מאשר אותה לפני תחילת העבודה. בקשת החיבור לחברת החשמל מוגשת על ידי החברה.</p>
+      <p><b><u>נספח: סימון הגג</u></b></p>
+      <div class="map" id="contractMap">[ כאן ייכנס סימון הגג מהמפה ]</div>
+      <div class="sigrow"><div class="sigslot">חתימת הלקוח</div><div class="sigslot">חתימת הלקוח</div><div class="sigslot">חתימת הלקוח</div></div>
+      <div class="note">הלקוח חותם פעם אחת. החתימה נכנסת לכל מקומות החתימה.</div>
+    </div>
+    <button id="sendSign" disabled>שלח ללקוח לחתימה</button>
+
+    <div id="signStep" hidden>
+      <h2 style="margin-top:20px">3. הלקוח חותם</h2>
+      <div class="note">זה מה שהלקוח רואה בטלפון. חותמים עם האצבע או העכבר.</div>
+      <canvas id="pad" aria-label="משטח חתימה"></canvas>
+      <div class="btns"><button type="button" class="secondary" id="padClear">נקה</button><button type="button" id="signBtn" disabled>חתום על החוזה</button></div>
+    </div>
+
+    <div id="after" hidden>
+      <h2 style="margin-top:20px">4. אחרי החתימה, הכל אוטומטי</h2>
+      <ul class="flow" id="flow"></ul>
+      <div id="layoutBox"></div>
+    </div>
+  </section>
+
+  <section class="wide">
+    <h2>מאחורי הקלעים</h2>
+    <div class="note">מה האוטומציה עושה בכל שלב. לוחצים על מייל כדי לקרוא אותו.</div>
+    <ul class="log" id="log"><li class="empty">עוד לא קרה כלום. מתחילים בחיפוש כתובת.</li></ul>
+  </section>
+</main>
+
+<script>
+{
+// Sample price table (made up for this public demo). Same shape as the real one: panels -> price per kW before VAT.
+let PRICE_TABLE = Array.from({length:24}, (_, i) => ({ panels: 15 + i, perKw: Math.round((4150 - i * 56) / 10) * 10, watt: 650 }));
+const SQM_PER_KW = 6;
+const fmt = n => n.toLocaleString("he-IL");
+const form = document.getElementById("intake");
+const tbody = document.querySelector("#priceTable tbody");
+let pricesLoaded = false;
+
+// Same rules as the real system: whole panels that fit on the roof; a size that is not in the
+// table uses the price of the closest smaller size; outside the table there is no price.
+function panelsFor(roofSqm) {
+  return roofSqm > 0 && PRICE_TABLE.length ? Math.floor(roofSqm / SQM_PER_KW * 1000 / PRICE_TABLE[0].watt + 1e-9) : 0;
+}
+function quote(roofSqm) {
+  const panels = panelsFor(roofSqm);
+  if (!panels || panels > PRICE_TABLE[PRICE_TABLE.length - 1].panels) return null;
+  const idx = PRICE_TABLE.findLastIndex(r => r.panels <= panels);
+  if (idx < 0) return null;
+  const { perKw, watt } = PRICE_TABLE[idx];
+  return { kw: panels * watt / 1000, panels, watt, perKw, total: Math.round(panels * watt * perKw / 10) / 100, idx };
+}
+
+function data() {
+  const d = Object.fromEntries(new FormData(form));
+  const q = quote(parseFloat(d.roof));
+  return { d, q };
+}
+
+function refresh() {
+  const { d, q } = data();
+  document.getElementById("priceNote").textContent = !pricesLoaded ? "טוען מחירים…"
+    : !PRICE_TABLE.length ? "אי אפשר לטעון את המחירים כרגע."
+    : d.roof && !q ? "לגודל הזה אין מחיר בטבלה. המשרד יחזור אליכם עם הצעה." : "";
+  document.getElementById("pKw").textContent = q ? q.kw + ' קו"ט' : "–";
+  document.getElementById("pPanels").textContent = q ? q.panels : "–";
+  document.getElementById("pPerKw").textContent = q ? fmt(q.perKw) + " ₪" : "–";
+  document.getElementById("pTotal").textContent = q ? fmt(q.total) + " ₪" : "–";
+  tbody.querySelectorAll("tr").forEach(tr => tr.classList.toggle("hit", q && +tr.dataset.i === q.idx));
+  document.getElementById("go").disabled = !(form.checkValidity() && q);
+}
+form.addEventListener("input", e => { if (e.target.name !== "roofType") refresh(); });
+pricesLoaded = true;
+PRICE_TABLE.forEach((row, i) => {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${row.panels}</td><td>${fmt(row.panels * row.watt / 1000)} קו"ט</td><td>${fmt(row.perKw)}</td>`;
+  tr.dataset.i = i; tbody.appendChild(tr);
+});
+document.getElementById("pWatt").textContent = ` (${PRICE_TABLE[0].watt}W)`;
+refresh();
+
+// ---- Roof map: the real demo's free satellite map and measuring, unchanged ----
+const TILED_FACTOR = 1.15;   // a sloped tiled roof is about 15% bigger than it looks from above
+const MARK_ZOOM = 17;        // close enough to see a house
+const START = { lat: 31.9, lng: 34.9 };
+const $ = id => document.getElementById(id);
+let pts = [], vtx = [], drawnSqm = 0, M = null;
+
+async function freeGeocode(q) {
+  const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=il&accept-language=he&q=" + encodeURIComponent(q);
+  const res = await (await fetch(url)).json();
+  return res.length ? { lat: +res[0].lat, lng: +res[0].lon } : null;
+}
+
+function freeMap(el) {
+  const map = L.map(el, { maxZoom: 20 }).setView([START.lat, START.lng], 8);
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxNativeZoom: 19, maxZoom: 20, attribution: "Imagery © Esri",
+  }).addTo(map);
+  let poly = null, pin = null;
+  return {
+    name: "free",
+    setView: (ll, z) => map.setView([ll.lat, ll.lng], z),
+    getZoom: () => map.getZoom(),
+    onClick: cb => map.on("click", e => cb({ lat: e.latlng.lat, lng: e.latlng.lng })),
+    onZoom: cb => map.on("zoomend", cb),
+    addVertex(ll, onDrag) {
+      const m = L.marker([ll.lat, ll.lng], { draggable: true, icon: L.divIcon({ className: "vtx", iconSize: null }) }).addTo(map);
+      m.on("drag", () => { const p = m.getLatLng(); onDrag({ lat: p.lat, lng: p.lng }); });
+      return () => map.removeLayer(m);
+    },
+    setPolygon(p) {
+      if (poly) { map.removeLayer(poly); poly = null; }
+      if (p.length >= 2) poly = L.polygon(p.map(x => [x.lat, x.lng]), { color: "#e8963a", weight: 3, fillColor: "#e8963a", fillOpacity: 0.25, interactive: false }).addTo(map);
+    },
+    setPin(ll) { if (pin) map.removeLayer(pin); pin = L.marker([ll.lat, ll.lng], { interactive: false }).addTo(map); },
+    geocode: freeGeocode,
+  };
+}
+
+
+function useMap(adapter) {
+  M = adapter;
+  M.onClick(p => {
+    if (M.getZoom() < MARK_ZOOM) { M.setView(p, Math.min(M.getZoom() + 4, 19)); return; }
+    addPoint(p);
+  });
+  M.onZoom(updateSteps);
+  $("mapSource").textContent = "תמונות לוויין: Esri";
+  updateSteps();
+}
+useMap(freeMap($("roofMap")));
+
+function areaSqm(latlngs) {
+  if (latlngs.length < 3) return 0;
+  const R = 6378137, rad = d => d * Math.PI / 180;
+  let s = 0;
+  for (let i = 0; i < latlngs.length; i++) {
+    const a = latlngs[i], b = latlngs[(i + 1) % latlngs.length], c = latlngs[(i + 2) % latlngs.length];
+    s += (rad(c.lng) - rad(a.lng)) * Math.sin(rad(b.lat));
+  }
+  return Math.abs(s * R * R / 2);
+}
+
+function roofFactor() {
+  return form.roofType.value === "tiled" ? TILED_FACTOR : 1;
+}
+
+function redraw() {
+  M && M.setPolygon(pts);
+  drawnSqm = Math.round(areaSqm(pts) * 10) / 10;
+  $("areaOut").innerHTML = "שטח שסומן: <b>" + (drawnSqm ? fmt(drawnSqm) + ' מ"ר' : "–") + "</b>" +
+    (drawnSqm && roofFactor() > 1 ? ' · אחרי תוספת שיפוע: <b>' + fmt(Math.round(drawnSqm * roofFactor() * 10) / 10) + ' מ"ר</b>' : "");
+  if (drawnSqm) form.roof.value = Math.round(drawnSqm * roofFactor() * 10) / 10;
+  $("undoBtn").disabled = !pts.length;
+  $("clearBtn").disabled = !pts.length;
+  refresh();
+}
+
+function addPoint(latlng) {
+  const p = { lat: latlng.lat, lng: latlng.lng };
+  pts.push(p);
+  vtx.push(M.addVertex(p, q => { p.lat = q.lat; p.lng = q.lng; redraw(); }));
+  redraw(); updateSteps();
+}
+
+function updateSteps() {
+  const close = M && M.getZoom() >= MARK_ZOOM;
+  $("roofMap").classList.toggle("zoomed", !!close);
+  $("mapSteps").textContent = pts.length >= 3
+    ? "הגג מסומן. אפשר לגרור נקודה כדי לתקן, להוסיף עוד פינות, או ללחוץ \"נקה\" ולהתחיל מחדש."
+    : pts.length ? "ממשיכים ללחוץ על הפינות הבאות של הגג."
+    : close ? "לוחצים על הפינות של הגג, אחת אחרי השנייה."
+    : "מחפשים את הכתובת, או לוחצים על המפה כדי להתקרב לבית.";
+}
+
+$("undoBtn").addEventListener("click", () => { vtx.pop()(); pts.pop(); redraw(); updateSteps(); });
+$("clearBtn").addEventListener("click", () => { vtx.forEach(f => f()); vtx = []; pts = []; form.roof.value = ""; redraw(); updateSteps(); });
+form.querySelectorAll("input[name=roofType]").forEach(r => r.addEventListener("change", redraw));
+
+async function findAddress() {
+  const q = form.address.value.trim();
+  if (!q) { $("addrNote").textContent = "צריך לכתוב כתובת."; return; }
+  if (!M) return;
+  $("addrNote").textContent = "מחפש…";
+  try {
+    const ll = await M.geocode(q);
+    if (!ll) { $("addrNote").textContent = "לא מצאתי את הכתובת. אפשר לנסות לכתוב אחרת, או להזיז את המפה ידנית."; return; }
+    M.setView(ll, 19);
+    M.setPin(ll);
+    $("addrNote").textContent = ll.guess
+      ? "לא מצאתי את הבית המדויק. המקום הכי קרוב שמצאתי: " + ll.guess + ". כדאי לבדוק את הכתובת, או להזיז את המפה לבית הנכון."
+      : "נמצא. אם הסיכה לא בדיוק על הבית, מזיזים את המפה לבית הנכון.";
+  } catch (err) {
+    $("addrNote").textContent = "החיפוש לא עבד. אפשר להזיז את המפה ידנית.";
+  }
+}
+$("findAddr").addEventListener("click", findAddress);
+form.address.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); findAddress(); } });
+
+// Small drawing of the roof shape for the contract.
+function roofSvg(latlngs) {
+  const W = 220, H = 150, pad = 12;
+  const k0 = Math.cos(latlngs[0].lat * Math.PI / 180);   // one scale for the whole roof, so it isn't skewed
+  const xs = latlngs.map(p => (p.lng - latlngs[0].lng) * k0), ys = latlngs.map(p => p.lat);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const k = Math.min((W - 2 * pad) / (maxX - minX || 1), (H - 2 * pad) / (maxY - minY || 1));
+  const p = xs.map((x, i) => [(pad + (x - minX) * k).toFixed(1), (H - pad - (ys[i] - minY) * k).toFixed(1)].join(",")).join(" ");
+  return `<svg class="minimap" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><polygon points="${p}" fill="#fde7cf" stroke="#c46f1a" stroke-width="2"/></svg>`;
+}
+
+// Satellite photo of the marked roof, sent along so Doron gets it in his email.
+// Built from Esri tiles (they allow this); the orange shape is the customer's marking.
+async function roofPhoto(latlngs, size = 640) {
+  const T = 256, toPx = (lat, lng, z) => {
+    const s = T * 2 ** z, r = lat * Math.PI / 180;
+    return [(lng + 180) / 360 * s, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * s];
+  };
+  let z = 19, px;
+  for (; z > 14; z--) {   // largest zoom where the roof fits with some margin
+    px = latlngs.map(p => toPx(p.lat, p.lng, z));
+    const w = Math.max(...px.map(p => p[0])) - Math.min(...px.map(p => p[0]));
+    const h = Math.max(...px.map(p => p[1])) - Math.min(...px.map(p => p[1]));
+    if (Math.max(w, h) < size * 0.6) break;
+  }
+  const cx = (Math.min(...px.map(p => p[0])) + Math.max(...px.map(p => p[0]))) / 2;
+  const cy = (Math.min(...px.map(p => p[1])) + Math.max(...px.map(p => p[1]))) / 2;
+  const x0 = Math.round(cx - size / 2), y0 = Math.round(cy - size / 2);   // whole pixels, so no lines between tiles
+  const c = document.createElement("canvas"); c.width = c.height = size;
+  const g = c.getContext("2d");
+  // Outside the cities Esri has no close-up tiles. blankTile=false makes it answer "not found" instead of a grey
+  // "Map data not yet available" picture; then we take a wider zoom and enlarge it.
+  const loadTile = (tz, ty, tx) => new Promise(ok => {
+    const img = new Image(); img.crossOrigin = "anonymous";
+    img.onload = () => ok(img); img.onerror = () => ok(null);
+    img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${tz}/${ty}/${tx}?blankTile=false`;
+  });
+  let drawn = false;
+  for (let tz = z; tz >= 14 && !drawn; tz--) {
+    const S = T * 2 ** (z - tz), jobs = [];   // size of one tile on the photo
+    for (let tx = Math.floor(x0 / S); tx <= Math.floor((x0 + size) / S); tx++)
+      for (let ty = Math.floor(y0 / S); ty <= Math.floor((y0 + size) / S); ty++)
+        jobs.push(loadTile(tz, ty, tx).then(img => ({ img, tx, ty })));
+    const tiles = await Promise.all(jobs);
+    if (tiles.some(t => !t.img)) continue;
+    tiles.forEach(t => g.drawImage(t.img, t.tx * S - x0, t.ty * S - y0, S + 1, S + 1));
+    drawn = true;
+  }
+  if (!drawn) throw new Error("No satellite photo here");
+  g.beginPath();
+  px.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, x - x0, y - y0));
+  g.closePath();
+  g.fillStyle = "rgba(232,150,58,0.25)"; g.fill();
+  g.lineWidth = 3; g.strokeStyle = "#e8963a"; g.stroke();
+  g.font = "12px Arial"; g.fillStyle = "rgba(255,255,255,0.85)"; g.fillText("Imagery: Esri", 6, size - 6);
+  return c.toDataURL("image/jpeg", 0.85);
+}
+
+function roofCenter() {
+  const la = pts.map(p => p.lat), ln = pts.map(p => p.lng);
+  const c = { lat: (Math.min(...la) + Math.max(...la)) / 2, lng: (Math.min(...ln) + Math.max(...ln)) / 2 };
+  return { lat: +c.lat.toFixed(6), lng: +c.lng.toFixed(6) };
+}
+
+
+document.getElementById("go").addEventListener("click", e => {
+  e.preventDefault();
+  const { d, q } = data();
+  const vals = {
+    date: new Date().toLocaleDateString("he-IL"),
+    name: d.name, address: d.address, id: d.id, phone: d.phone, email: d.email,
+    roof: d.roof, kw: q.kw, panels: q.panels, watt: q.watt, perKw: fmt(q.perKw), total: fmt(q.total),
+    first: (d.name || "").trim().split(/\s+/)[0], last: (d.name || "").trim().split(/\s+/).slice(1).join(" "),
+  };
+  document.querySelectorAll(".f").forEach(el => {
+    const v = vals[el.dataset.k];
+    el.textContent = v ?? ""; el.classList.toggle("empty", !v);
+  });
+  const hasShape = pts.length >= 3;
+  const center = hasShape ? roofCenter() : null;
+  $("contractMap").innerHTML = hasShape
+    ? roofSvg(pts) + `<div>שטח שסומן: ${fmt(drawnSqm)} מ"ר · ${d.roofType === "tiled" ? "גג רעפים" : "גג שטוח"} · מיקום: ${center.lat}, ${center.lng}</div>` +
+      `<a href="https://www.google.com/maps/@${center.lat},${center.lng},20z/data=!3m1!1e3" target="_blank" rel="noopener">פתח בגוגל מפות ←</a>`
+    : "[ לא סומן גג במפה – השטח הוזן ידנית ]";
+  $("sendSign").disabled = false;
+  log("sys", `החוזה מולא אוטומטית עבור ${d.name}: ${q.kw} קו"ט, ${fmt(q.total)} ₪ לפני מע"מ.`);
+});
+
+// ---- What the real system does with automations and e-signing, shown on the page ----
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LOG = [];
+function log(kind, text, mail) {
+  LOG.push({ t: new Date().toLocaleTimeString("he-IL"), kind, text, mail });
+  const tag = { sys: "מערכת", mail: "מייל", cust: "לקוח" };
+  $("log").innerHTML = LOG.slice().reverse().map(e => `<li><span class="who ${e.kind}">${tag[e.kind]}</span><time>${esc(e.t)}</time> ${esc(e.text)}` +
+    (e.mail ? `<details><summary>אל: ${esc(e.mail.to)} · ${esc(e.mail.subject)}</summary><pre>${esc(e.mail.body)}</pre>${e.mail.img ? `<img src="${e.mail.img}" alt="תמונת לוויין של הגג המסומן">` : ""}</details>` : "") + `</li>`).join("");
+}
+const cust = () => Object.fromEntries(new FormData(form));
+const first = () => (cust().name || "").trim().split(/\s+/)[0];
+
+$("sample").addEventListener("click", () => {
+  form.name.value = "דנה לוי"; form.id.value = "000000018"; form.phone.value = "050-555-0142"; form.email.value = "dana@example.com";
+  if (!form.address.value) form.address.value = "הרצל 1, רחובות";
+  refresh();
+});
+
+$("sendSign").addEventListener("click", () => {
+  const { d, q } = data();
+  log("sys", "החוזה נשלח לשירות החתימה הדיגיטלית. נוצר קישור חתימה אישי.");
+  log("mail", "קישור לחתימה נשלח ללקוח.", { to: d.email, subject: "החוזה שלך מוכן לחתימה",
+    body: `שלום ${first()},\n\nהמערכת שלך: ${q.kw} קו"ט, ${q.panels} פנלים, בכתובת ${d.address}.\nסה"כ ${fmt(q.total)} ₪ לפני מע"מ.\n\nלחתימה: https://sign.example.com/c/8F2K` });
+  $("signStep").hidden = false; $("signStep").scrollIntoView({ behavior: "smooth" }); setupPad();
+});
+
+let padReady = false;
+function setupPad() {
+  if (padReady) return; padReady = true;
+  const c = $("pad"), x = c.getContext("2d"); let down = false;
+  const r0 = c.getBoundingClientRect(); c.width = r0.width * devicePixelRatio; c.height = r0.height * devicePixelRatio;
+  x.scale(devicePixelRatio, devicePixelRatio); x.lineWidth = 2.6; x.lineCap = "round"; x.strokeStyle = "#0b2a8a";
+  const pt = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  c.onpointerdown = e => { down = true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...pt(e)); };
+  c.onpointermove = e => { if (!down) return; x.lineTo(...pt(e)); x.stroke(); $("signBtn").disabled = false; };
+  c.onpointerup = () => down = false;
+  $("padClear").onclick = () => { x.clearRect(0, 0, c.width, c.height); $("signBtn").disabled = true; };
+}
+
+const FLOW = ["החוזה החתום נשמר בתיק הלקוח", "המזכירות קיבלה מייל לפתוח בקשה בחברת החשמל", "צוות הרחפן קיבל כתובת ותמונת לוויין של הגג", "צוות הרחפן מעלה הצבה", "הלקוח מאשר את ההצבה", "הלקוח מקבל קישור לתשלום לחברת החשמל"];
+let stage = 0, roofImg = null, version = 0;
+function drawFlow() { $("flow").innerHTML = FLOW.map((t, i) => `<li class="${i < stage ? "done" : i == stage ? "now" : ""}">${t}</li>`).join(""); }
+
+$("signBtn").addEventListener("click", async () => {
+  const { d, q } = data(), sig = $("pad").toDataURL("image/png");
+  document.querySelectorAll(".sigslot").forEach(s => s.innerHTML = `<img src="${sig}" alt="חתימת הלקוח">`);
+  $("signBtn").disabled = true; $("after").hidden = false; stage = 1; drawFlow();
+  log("cust", `${d.name} חתם/ה על החוזה.`);
+  log("sys", "החוזה החתום נמשך משירות החתימה ונשמר בתיק הלקוח.");
+  log("mail", "מזכירות: לפתוח בקשה בחברת החשמל.", { to: "office@example.com", subject: `נחתם: ${d.name}, ${q.kw} קו"ט`,
+    body: `חוזה חתום מצורף.\nלקוח: ${d.name}, ${d.phone}\nכתובת: ${d.address}\nמערכת: ${q.panels} פנלים, ${q.kw} קו"ט\n\nנא לפתוח בקשת חיבור בחברת החשמל.` });
+  stage = 2; drawFlow();
+  if (pts.length >= 3) { try { roofImg = await roofPhoto(pts); } catch (e) { roofImg = null; } }
+  const c = pts.length >= 3 ? roofCenter() : null;
+  log("mail", "צוות הרחפן: בקשה להצבה, עם תמונת הגג.", { to: "drone@example.com", subject: `בקשה להצבה: ${d.address}`,
+    body: `לקוח: ${d.name}\nכתובת: ${d.address}\nשטח מסומן: ${fmt(drawnSqm || +d.roof)} מ"ר, ${d.roofType === "tiled" ? "גג רעפים" : "גג שטוח"}` + (c ? `\nמיקום: ${c.lat}, ${c.lng}` : "") + `\n\nנא להעלות הצבה כשמוכן.`, img: roofImg });
+  log("mail", "עדכון לצוות: לקוח חדש חתם.", { to: "team@example.com", subject: "לקוח חדש חתם", body: `${d.name} חתם/ה על ${q.kw} קו"ט, ${fmt(q.total)} ₪ לפני מע"מ.` });
+  stage = 3; drawFlow(); layoutWait();
+});
+
+function layoutWait() {
+  $("layoutBox").innerHTML = `<button id="upload">צוות הרחפן מעלה הצבה</button><div class="note">במציאות זה לוקח יום-יומיים. כאן, לחיצה אחת.</div>`;
+  $("upload").onclick = () => {
+    const { d, q } = data(); version++;
+    log("sys", `צוות הרחפן העלה הצבה, גרסה ${version}.`);
+    log("mail", "הלקוח התבקש לאשר את ההצבה.", { to: d.email, subject: "נא לאשר את הצבת הפנלים", body: `שלום ${first()},\n\nזו ההצבה לגג שלך: ${q.panels} פנלים.\nלאישור או לבקשת שינויים: https://example.com/layout/8F2K`, img: roofImg });
+    stage = 4; drawFlow();
+    $("layoutBox").innerHTML = (roofImg ? `<img src="${roofImg}" alt="הצבה על הגג" style="width:100%;border-radius:8px;margin-top:8px">` : "") +
+      `<div class="note">הצבה גרסה ${version}: ${q.panels} פנלים, ${q.kw} קו"ט.</div><div class="btns"><button type="button" class="secondary" id="changes">הלקוח מבקש שינויים</button><button type="button" id="approve">הלקוח מאשר</button></div>`;
+    $("changes").onclick = () => {
+      log("cust", "הלקוח ביקש שינויים בהצבה.");
+      log("mail", "חוזר לצוות הרחפן.", { to: "drone@example.com", subject: "הלקוח ביקש שינויים", body: `${d.name} ביקש/ה שינויים בהצבה גרסה ${version}. נא להעלות גרסה חדשה.` });
+      stage = 3; drawFlow(); layoutWait();
+    };
+    $("approve").onclick = () => {
+      log("cust", "הלקוח אישר את ההצבה.");
+      log("mail", "קישור לתשלום נשלח ללקוח.", { to: d.email, subject: "שלב אחרון: תשלום לחברת החשמל", body: `שלום ${first()},\n\nההצבה אושרה. השלב האחרון הוא התשלום לחברת החשמל.\nלתשלום: https://pay.example.com/8F2K` });
+      log("mail", "עדכון לצוות: ההצבה אושרה.", { to: "team@example.com", subject: `אושר: ${d.name}`, body: "ההצבה אושרה וקישור התשלום נשלח ללקוח." });
+      stage = 6; drawFlow();
+      $("layoutBox").innerHTML = `<div class="note" style="font-size:16px;color:#1f9d55"><b>הכל הושלם בלי שאף אחד אישר ידנית.</b> הצוות קיבל מייל בכל שלב.</div>`;
+    };
+  };
+}
+}
+</script>
+</body>
+</html>
